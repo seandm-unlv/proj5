@@ -224,7 +224,7 @@ int main()
 
     printf("=============================================\n");
     printf("CS 370 Project 5 - Tea Enthusiast Problem\n");
-    printf("Solved by Your Name\n");
+    printf("Solved by Sean Milan\n");
     printf("=============================================\n\n");
 
     pthread_t suppliers[NUM_SUPPLIERS];
