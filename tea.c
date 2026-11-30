@@ -30,12 +30,12 @@ enum Ingredients
 
 const char *ingredientNames[NUM_SUPPLIERS] =
 {
-    "White Leaf",
-    "Green Leaf",
-    "Oolong Leaf",
+    "White Tea Leaf",
+    "Green Tea Leaf",
+    "Oolong",
     "Chamomile",
     "Peppermint Oil",
-    "Hibiscus Leaves",
+    "Hibiscus",
     "Puffed Rice",
     "Spices",
     "Dried Berries"
@@ -44,9 +44,11 @@ const char *ingredientNames[NUM_SUPPLIERS] =
 int availablePouches[NUM_SUPPLIERS];
 
 pthread_mutex_t ingredientMutex[NUM_SUPPLIERS];
+pthread_mutex_t teaMutex;
 
 sem_t supplierSem[NUM_SUPPLIERS];
 sem_t ingredientReady[NUM_SUPPLIERS];
+bool supplierRequested[NUM_SUPPLIERS];
 
 bool running = true;
 
@@ -55,8 +57,10 @@ void generateRecipe(bool ingredients[])
     int i;
 
     for(i = 0; i < NUM_SUPPLIERS; i++)
+    {
         ingredients[i] = false;
-
+    }
+        
     int teaCount = (rand() % 2) + 1;
 
     while(teaCount > 0)
@@ -95,70 +99,61 @@ void *supplierThread(void *arg)
         sem_wait(&supplierSem[ingredientID]);
 
         if(!running)
+        {
             break;
+        }
+            
 
-        pthread_mutex_lock(
-            &ingredientMutex[ingredientID]);
+        pthread_mutex_lock(&ingredientMutex[ingredientID]);
 
-        availablePouches[ingredientID] +=
-            supplyAmount;
+        availablePouches[ingredientID] = supplyAmount;
+        supplierRequested[ingredientID] = false;
 
-        printf(RED
-               "[SUPPLIER %d] Added %d pouch(es) of %s. Stock = %d\n"
-               RESET,
-               ingredientID,
-               supplyAmount,
-               ingredientNames[ingredientID],
-               availablePouches[ingredientID]);
+        printf(RED "[SUPPLIER %d] Added %d pouch(es) of %s. Stock = %d\n" RESET,
+               ingredientID, supplyAmount, ingredientNames[ingredientID], availablePouches[ingredientID]);
 
-        pthread_mutex_unlock(
-            &ingredientMutex[ingredientID]);
+        pthread_mutex_unlock(&ingredientMutex[ingredientID]);
 
-        sem_post(
-            &ingredientReady[ingredientID]);
+        for (int i = 0; i < NUM_ENTHUSIASTS; ++i)
+        {
+            sem_post(&ingredientReady[ingredientID]);
+        }
+        
     }
 
     return NULL;
 }
 
-void acquireIngredient(
-    int ingredient,
-    long enthusiastID)
+void acquireIngredient(int ingredient, long enthusiastID)
 {
     while(1)
     {
-        pthread_mutex_lock(
-            &ingredientMutex[ingredient]);
+        pthread_mutex_lock(&ingredientMutex[ingredient]);
 
         if(availablePouches[ingredient] > 0)
         {
             availablePouches[ingredient]--;
 
-            printf(GREEN
-                   "Tea Enthusiast %ld acquired %s (remaining=%d)\n"
-                   RESET,
-                   enthusiastID,
-                   ingredientNames[ingredient],
-                   availablePouches[ingredient]);
+            printf(GREEN "Tea Enthusiast %ld acquired %s (remaining=%d)\n" RESET,
+                   enthusiastID, ingredientNames[ingredient], availablePouches[ingredient]);
 
-            pthread_mutex_unlock(
-                &ingredientMutex[ingredient]);
+            pthread_mutex_unlock(&ingredientMutex[ingredient]);
+            
+            break;
+        }
+        else
+        {
+            if (!supplierRequested[ingredient])
+            {
+                supplierRequested[ingredient] = true;
+                sem_post(&supplierSem[ingredient]);
+                 
+            }
 
-            return;
+            pthread_mutex_unlock(&ingredientMutex[ingredient]);
+            sem_wait(&ingredientReady[ingredient]);
         }
 
-        pthread_mutex_unlock(
-            &ingredientMutex[ingredient]);
-
-        printf(GREEN
-               "Tea Enthusiast %ld waiting for %s\n"
-               RESET,
-               enthusiastID,
-               ingredientNames[ingredient]);
-
-        sem_post(&supplierSem[ingredient]);
-
-        sem_wait(&ingredientReady[ingredient]);
     }
 }
 
@@ -166,60 +161,47 @@ void *enthusiastThread(void *arg)
 {
     long id = (long)arg;
 
-    int recipes =
-        15 + rand() % 11;
+    int recipies = 1; //15 + rand() % 10;
 
-    int i, j;
-
-    for(i = 0; i < recipes; i++)
+    for (int i = 0; i < recipies; ++i)
     {
+        pthread_mutex_lock(&teaMutex);
+
         bool recipe[NUM_SUPPLIERS];
 
         generateRecipe(recipe);
 
-        printf(GREEN
-               "\nTea Enthusiast %ld Recipe %d: ",
-               id,
-               i + 1);
+        printf("\nTea Enthusiast %ld Recipe %d/%d: ", id, i + 1, recipies);
 
-        for(j = 0; j < NUM_SUPPLIERS; j++)
+        for(int j = 0; j < NUM_SUPPLIERS; j++)
         {
             if(recipe[j])
-                printf("%s ",
-                       ingredientNames[j]);
+                printf("%s ",ingredientNames[j]);
         }
 
         printf(RESET "\n");
 
-        for(j = 0; j < NUM_SUPPLIERS; j++)
+        for(int j = 0; j < NUM_SUPPLIERS; j++)
         {
             if(recipe[j])
             {
-                acquireIngredient(
-                    j,
-                    id);
+                acquireIngredient(j, id);
             }
         }
 
-        printf(GREEN
-               "Tea Enthusiast %ld prepared tea.\n"
-               RESET,
-               id);
+        printf(GREEN "Tea Enthusiast %ld prepared tea %d/%d.\n" RESET, id, i + 1, recipies);
 
-        usleep(1);
+        usleep(5000);
+
+
+        pthread_mutex_unlock(&teaMutex);
     }
-
-    printf(GREEN
-           "Tea Enthusiast %ld finished all recipes.\n"
-           RESET,
-           id);
-
+    
     return NULL;
 }
 
 int main()
 {
-/*
     srand(time(NULL));
 
     printf("=============================================\n");
@@ -232,93 +214,72 @@ int main()
 
     int supplierIDs[NUM_SUPPLIERS];
 
-    int i;
+    for(int i = 0; i < NUM_SUPPLIERS; i++)
+    {
+        supplierRequested[i] = false;
+    }
 
-    for(i = 0; i < NUM_SUPPLIERS; i++)
+    for(int i = 0; i < NUM_SUPPLIERS; i++)
     {
         availablePouches[i] = 4;
 
-        pthread_mutex_init(
-            &ingredientMutex[i],
-            NULL);
+        printf("Supplier of %s initialized with 4 pouches\n", ingredientNames[i]);
 
-        sem_init(
-            &supplierSem[i],
-            0,
-            0);
+        pthread_mutex_init(&ingredientMutex[i], NULL);
 
-        sem_init(
-            &ingredientReady[i],
-            0,
-            0);
+        sem_init(&supplierSem[i], 0, 0);
+
+        sem_init(&ingredientReady[i], 0, 0);
     }
 
-    for(i = 0; i < NUM_SUPPLIERS; i++)
+    for(int i = 0; i < NUM_SUPPLIERS; i++)
     {
         supplierIDs[i] = i;
 
-        if(pthread_create(
-               &suppliers[i],
-               NULL,
-               supplierThread,
-               &supplierIDs[i]) != 0)
+        if(pthread_create(&suppliers[i], NULL, supplierThread, &supplierIDs[i]) != 0)
         {
-            perror(
-                "Supplier thread creation failed");
+            perror("Supplier thread creation failed");
             exit(EXIT_FAILURE);
         }
     }
 
-    for(i = 0; i < NUM_ENTHUSIASTS; i++)
+    for(int i = 0; i < NUM_ENTHUSIASTS; i++)
     {
-        if(pthread_create(
-               &enthusiasts[i],
-               NULL,
-               enthusiastThread,
-               (void *)(long)(i + 1)) != 0)
+        if(pthread_create( &enthusiasts[i], NULL, enthusiastThread, (void *)(long)(i + 1)) != 0)
         {
-            perror(
-                "Enthusiast thread creation failed");
+            perror("Enthusiast thread creation failed");
             exit(EXIT_FAILURE);
         }
     }
 
-    for(i = 0; i < NUM_ENTHUSIASTS; i++)
+    for(int i = 0; i < NUM_ENTHUSIASTS; i++)
     {
-        pthread_join(
-            enthusiasts[i],
-            NULL);
+        pthread_join(enthusiasts[i], NULL);
     }
 
     running = false;
 
-    for(i = 0; i < NUM_SUPPLIERS; i++)
+    for(int i = 0; i < NUM_SUPPLIERS; i++)
     {
-        sem_post(
-            &supplierSem[i]);
+        sem_post(&supplierSem[i]);
     }
 
-    for(i = 0; i < NUM_SUPPLIERS; i++)
+    for(int i = 0; i < NUM_SUPPLIERS; i++)
     {
-        pthread_join(
-            suppliers[i],
-            NULL);
+        pthread_join(suppliers[i], NULL);
     }
 
-    for(i = 0; i < NUM_SUPPLIERS; i++)
+    for(int i = 0; i < NUM_SUPPLIERS; i++)
     {
-        pthread_mutex_destroy(
-            &ingredientMutex[i]);
+        pthread_mutex_destroy(&ingredientMutex[i]);
 
-        sem_destroy(
-            &supplierSem[i]);
+        sem_destroy(&supplierSem[i]);
 
-        sem_destroy(
-            &ingredientReady[i]);
+        sem_destroy( &ingredientReady[i]);
     }
 
     printf("\nAll tea enthusiasts have completed their recipes.\n");
     printf("Program terminating.\n");
-*/
+
     exit(0);
 }
