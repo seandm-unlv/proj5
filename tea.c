@@ -12,7 +12,8 @@
 #define NUM_ENTHUSIASTS 18
 
 #define RED "\033[0;31m"
-#define GREEN "\033[0;92m"
+#define GREEN "\033[0;32m"
+#define BLUE "\033[0;34m"
 #define RESET "\033[0m"
 
 enum Ingredients
@@ -106,11 +107,15 @@ void *supplierThread(void *arg)
 
         pthread_mutex_lock(&ingredientMutex[ingredientID]);
 
+        supplyAmount = (rand() % 10) + 1;
+
         availablePouches[ingredientID] = supplyAmount;
         supplierRequested[ingredientID] = false;
 
-        printf(RED "[SUPPLIER %d] Added %d pouch(es) of %s. Stock = %d\n" RESET,
-               ingredientID, supplyAmount, ingredientNames[ingredientID], availablePouches[ingredientID]);
+        printf(BLUE "Suppllier of %s woke up to restock \n", ingredientNames[ingredientID]);
+
+        printf(RED "Supplier added %d %s pouch(es). (now %d) \n" RESET,
+               supplyAmount, ingredientNames[ingredientID], availablePouches[ingredientID]);
 
         pthread_mutex_unlock(&ingredientMutex[ingredientID]);
 
