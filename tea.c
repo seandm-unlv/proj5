@@ -161,7 +161,7 @@ void *enthusiastThread(void *arg)
 {
     long id = (long)arg;
 
-    int recipies = 1; //15 + rand() % 10;
+    int recipies = 15 + rand() % 11;
 
     for (int i = 0; i < recipies; ++i)
     {
