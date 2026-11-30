@@ -55,9 +55,8 @@ bool running = true;
 
 void generateRecipe(bool ingredients[])
 {
-    int i;
 
-    for(i = 0; i < NUM_SUPPLIERS; i++)
+    for(int i = 0; i < NUM_SUPPLIERS; i++)
     {
         ingredients[i] = false;
     }
